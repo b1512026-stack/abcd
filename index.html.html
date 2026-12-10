@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>兒少社工｜人體骨架與動作闖關初篩系統</title>
+<style>
+:root{--orange:#dd6b20;--blue:#3182ce;--green:#38a169;--bg:#fffaf0;--ink:#2d3748}
+*{box-sizing:border-box}body{margin:0;padding:18px;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei",Arial,sans-serif}
+header{text-align:center;margin:4px auto 18px;max-width:1100px}h1{font-size:1.5rem;color:#c05621;margin:0 0 6px}header p{color:#718096;margin:0;font-size:.92rem}
+.layout{max-width:1100px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}
+.card{background:white;border:1px solid #feebc8;border-radius:14px;padding:15px;box-shadow:0 4px 12px #0000000a}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+input{padding:9px;border:1px solid #cbd5e0;border-radius:8px;max-width:155px}
+button{border:0;border-radius:8px;padding:9px 13px;background:var(--orange);color:white;font-weight:700;cursor:pointer}
+button.green{background:var(--green)}button.blue{background:var(--blue)}button.ghost{background:#edf2f7;color:var(--ink)}
+button:disabled{opacity:.5;cursor:not-allowed}
+#status{font-size:.83rem;color:#2b6cb0;font-weight:700}
+.stepper{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px}
+.step{background:#f7fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 4px;text-align:center;font-size:.78rem;color:#718096}
+.step.active{background:#fefcbf;border-color:#ecc94b;color:#744210}.step.done{background:#c6f6d5;border-color:#48bb78;color:#22543d}
+.viewport{position:relative;width:100%;aspect-ratio:16/9;background:#1a202c;border-radius:10px;overflow:hidden}
+video,canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:contain}
+video{transform:scaleX(-1)}canvas{pointer-events:none}
+.placeholder{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#e2e8f0;padding:20px;line-height:1.8;z-index:1}
+.hud{position:absolute;z-index:2;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:6px;pointer-events:none}
+.pill{background:#1a202cd9;color:white;border-radius:20px;padding:6px 10px;font-size:.83rem;font-weight:bold}
+.banner{position:absolute;z-index:2;bottom:12px;left:50%;transform:translateX(-50%);background:#2b6cb0e8;color:white;padding:8px 13px;border-radius:9px;white-space:nowrap;font-size:.85rem}
+.sidebar h2{font-size:1.05rem;color:#2b6cb0;margin:0 0 10px;border-bottom:2px solid #ebf8ff;padding-bottom:8px}
+.guide,.summary{background:#ebf8ff;padding:11px;border-radius:8px;font-size:.85rem;line-height:1.6;margin-bottom:12px}
+.summary{background:#f0fff4;border-left:4px solid var(--green)}
+.metric{display:flex;justify-content:space-between;gap:8px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin:7px 0;font-size:.84rem}
+.metric strong{white-space:nowrap}
+.legend{font-size:.78rem;color:#718096;line-height:1.8;border-top:1px solid #edf2f7;padding-top:8px;margin-top:10px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.note{font-size:.76rem;color:#718096;line-height:1.5;margin-top:10px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.step{font-size:.7rem}}
+</style>
+</head>
+<body>
+<header>
+<h1>兒少社工實務｜感覺統合與粗大動作闖關初篩系統</h1>
+<p>使用 MediaPipe 人體骨架辨識與 COCO 17 個關鍵點，觀察上肢協調、單腳平衡及下肢動作</p>
+</header>
+<div class="layout">
+<section class="card">
+<div class="toolbar">
+<input id="childCode" value="Case-01" aria-label="兒童代號" placeholder="兒童代號">
+<button id="cameraBtn" disabled>模型載入中…</button>
+<button id="startBtn" class="green" disabled>開始闖關</button>
+<button id="skipBtn" class="ghost" disabled>跳過此關</button>
+<button id="labelBtn" class="ghost">隱藏骨架文字</button>
+<span id="status">正在載入 AI 模型…</span>
+</div>
+<div class="stepper">
+<div class="step" id="step1">第一關：雙手接星星<br>25 秒</div>
+<div class="step" id="step2">第二關：金雞獨立<br>20 秒</div>
+<div class="step" id="step3">第三關：英雄深蹲<br>25 秒</div>
+</div>
+<div class="viewport">
+<div class="placeholder" id="placeholder">請先開啟相機。<br>讓孩童站在鏡頭前，盡量讓頭頂至腳踝完整入鏡。</div>
+<div class="hud" id="hud" hidden><span class="pill" id="hudStage">準備中</span><span class="pill" id="hudTime">剩餘：0 秒</span><span class="pill" id="hudCount">完成：0 次</span></div>
+<div class="banner" id="banner" hidden>請依照畫面提示完成動作</div>
+<video id="video" autoplay playsinline muted></video><canvas id="canvas"></canvas>
+</div>
+</section>
+<aside class="card sidebar">
+<h2>社工發展初篩觀察紀錄</h2>
+<div class="guide" id="guide"><b>關卡說明</b><br>① 雙手接星星：左右手腕交替碰觸目標。<br>② 金雞獨立：嘗試輪流抬起左右腳，觀察平衡維持情形。<br>③ 英雄深蹲：依照能力進行蹲下與站起。</div>
+<div class="metric"><span>① 雙手接星星（右／左）</span><strong id="m1">0／0 次</strong></div>
+<div class="metric"><span>平均觸碰反應時間</span><strong id="reaction">-- 秒</strong></div>
+<div class="metric"><span>② 單腳平衡最長時間</span><strong id="m2">0.0 秒</strong></div>
+<div class="metric"><span>③ 深蹲辨識次數</span><strong id="m3">0 次</strong></div>
+<div class="metric"><span>關節辨識信心值達標率</span><strong id="confidence">--%</strong></div>
+<div class="summary" id="summary"><b>觀察摘要</b><br>完成三關後，這裡會顯示本次動作紀錄。系統結果僅供活動觀察，不代表醫療或正式發展診斷。</div>
+<button id="exportBtn" class="blue" style="width:100%" disabled>匯出 CSV 評估紀錄</button>
+<div class="legend"><div><i class="dot" style="background:#00e676"></i>信心值 ≥ 0.5：辨識較清楚</div><div><i class="dot" style="background:#9e9e9e"></i>信心值 &lt; 0.5：遮擋或辨識較不確定</div></div>
+<div class="note">隱私提醒：本頁在瀏覽器中即時處理影像，不會由本程式儲存錄影。使用前仍應取得家長／監護人同意，並避免將兒童個資放入代號欄。</div>
+</aside>
+</div>
+<script type="module">
+import {PoseLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+const $=id=>document.getElementById(id);
+const video=$("video"),canvas=$("canvas"),ctx=canvas.getContext("2d");
+const names=["鼻子","左眼","右眼","左耳","右耳","左肩","右肩","左手肘","右手肘","左手腕","右手腕","左髖","右髖","左膝","右膝","左踝","右踝"];
+const mp=[0,2,5,7,8,11,12,13,14,15,16,23,24,25,26,27,28];
+const links=[[0,1],[0,2],[1,3],[2,4],[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]];
+let model=null,stream=null,running=false,showLabels=true,raf=0,lastTime=-1;
+let stage=0,remaining=0,timer=null,target=null,stageStart=0,lastBalance=false,balanceStart=0;
+let data={right:0,left:0,reactions:[],balanceMax:0,squat:0,minAngle:180,checked:0,good:0};
+let currentPoints=[];
+function reset(){data={right:0,left:0,reactions:[],balanceMax:0,squat:0,minAngle:180,checked:0,good:0};}
+function setStatus(t){$("status").textContent=t}
+async function init(){
+ try{
+  const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  model=await PoseLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:"GPU"},runningMode:"VIDEO",numPoses:1});
+  $("cameraBtn").disabled=false;$("cameraBtn").textContent="開啟相機";setStatus("模型載入完成");
+ }catch(e){console.error(e);setStatus("模型載入失敗，請確認網路連線");}
+}
+async function toggleCamera(){
+ if(running){stopGame();running=false;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;ctx.clearRect(0,0,canvas.width,canvas.height);$("placeholder").hidden=false;$("cameraBtn").textContent="開啟相機";$("startBtn").disabled=true;$("skipBtn").disabled=true;setStatus("相機已關閉");return;}
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720,facingMode:"user"},audio:false});
+  video.srcObject=stream;await video.play();running=true;$("placeholder").hidden=true;$("cameraBtn").textContent="關閉相機";$("startBtn").disabled=false;setStatus("骨架偵測中");predict();
+ }catch(e){alert("無法開啟相機。請確認已允許相機權限，並使用 localhost 或 HTTPS 開啟。");}
+}
+function stopGame(){clearInterval(timer);stage=0;$("hud").hidden=true;$("banner").hidden=true;}
+function startGame(){if(!running)return;stopGame();reset();beginStage(1);$("exportBtn").disabled=true;$("summary").innerHTML="<b>觀察摘要</b><br>評估進行中，請依孩童能力調整活動，不需勉強完成。"}
+function beginStage(n){
+ stage=n;remaining=[0,25,20,25][n];stageStart=performance.now();lastBalance=false;balanceStart=0;target=null;
+ [1,2,3].forEach(i=>$("step"+i).className="step"+(i<n?" done":i===n?" active":""));
+ $("hud").hidden=false;$("banner").hidden=false;$("skipBtn").disabled=false;
+ $("hudStage").textContent=["","第一關：雙手接星星","第二關：金雞獨立","第三關：英雄深蹲"][n];
+ $("banner").textContent=["","請用左右手腕碰觸對應星星／月亮","請嘗試輪流抬起左右腳，保持平衡","請依自己的能力慢慢蹲下再站起"][n];
+ if(n===1)spawnTarget();
+ updateHud();clearInterval(timer);timer=setInterval(()=>{remaining--;updateHud();if(remaining<=0)finishStage()},1000);
+}
+function finishStage(){clearInterval(timer);if(stage<3)beginStage(stage+1);else finishAll()}
+function updateHud(){ $("hudTime").textContent="剩餘："+remaining+" 秒";$("hudCount").textContent=stage===1?`完成：${data.right+data.left} 次`:stage===2?`平衡：${data.balanceMax.toFixed(1)} 秒`:`完成：${data.squat} 次`;updateMetrics();}
+function spawnTarget(){target={x:canvas.width*(.15+Math.random()*.7),y:canvas.height*(.15+Math.random()*.42),right:Math.random()<.5,time:performance.now(),r:Math.max(28,canvas.width*.035)}}
+function angle(a,b,c){const ab=[a.x-b.x,a.y-b.y],cb=[c.x-b.x,c.y-b.y];const dot=ab[0]*cb[0]+ab[1]*cb[1];const den=Math.hypot(...ab)*Math.hypot(...cb);return den?Math.acos(Math.max(-1,Math.min(1,dot/den)))*180/Math.PI:180}
+function predict(){
+ if(!running)return;
+ if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight}
+ if(video.currentTime!==lastTime){lastTime=video.currentTime;const res=model.detectForVideo(video,performance.now());render(res)}
+ raf=requestAnimationFrame(predict);
+}
+function render(res){
+ ctx.clearRect(0,0,canvas.width,canvas.height);currentPoints=[];
+ if(res.landmarks?.length){
+  const lm=res.landmarks[0];
+  currentPoints=mp.map((idx,i)=>{const p=lm[idx],v=p.visibility??p.presence??0;data.checked++;if(v>=.5)data.good++;return{id:i,name:names[i],x:(1-p.x)*canvas.width,y:p.y*canvas.height,conf:v}});
+  drawSkeleton();
+  runStageLogic();
+ }
+ if(stage===1&&target)drawTarget();
+}
+function drawSkeleton(){
+ ctx.lineWidth=3;
+ links.forEach(([a,b])=>{const p=currentPoints[a],q=currentPoints[b],low=p.conf<.5||q.conf<.5;ctx.strokeStyle=low?"#9e9e9e88":"#00e676d9";ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke()});
+ currentPoints.forEach(p=>{const low=p.conf<.5,r=(p.id===9||p.id===10)?8:5;ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=low?"#9e9e9e":p.id===9?"#63b3ed":p.id===10?"#ecc94b":"#00e676";ctx.fill();ctx.strokeStyle="#1a202c";ctx.lineWidth=1.5;ctx.stroke();
+ if(showLabels){const s=`${p.id} ${p.name} (${p.conf.toFixed(2)})`;ctx.font="bold 12px Microsoft JhengHei";const x=p.x+r+4,y=p.y;ctx.fillStyle=low?"#424242cc":"#0f172acc";ctx.fillRect(x-3,y-9,ctx.measureText(s).width+7,18);ctx.fillStyle=low?"#ddd":"white";ctx.fillText(s,x,y);}
+ });
+}
+function drawTarget(){const t=target;ctx.beginPath();ctx.arc(t.x,t.y,t.r+7,0,Math.PI*2);ctx.fillStyle=t.right?"#ecc94b55":"#63b3ed55";ctx.fill();ctx.beginPath();ctx.arc(t.x,t.y,t.r,0,Math.PI*2);ctx.fillStyle=t.right?"#d69e2e":"#3182ce";ctx.fill();ctx.strokeStyle="white";ctx.lineWidth=3;ctx.stroke();ctx.font="bold 24px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="white";ctx.fillText(t.right?"⭐":"🌙",t.x,t.y-5);ctx.font="bold 12px Microsoft JhengHei";ctx.fillText(t.right?"右手碰":"左手碰",t.x,t.y+17);ctx.textAlign="left";}
+function runStageLogic(){
+ const p=currentPoints;if(stage===1&&target){const wrist=p[target.right?10:9];if(wrist.conf>=.5&&Math.hypot(wrist.x-target.x,wrist.y-target.y)<target.r+22){(target.right?data.right++:data.left++);data.reactions.push((performance.now()-target.time)/1000);spawnTarget();updateHud();}}
+ if(stage===2){const left=p[15],right=p[16],hips=p[11],rh=p[12];const lifted=(left.conf>.5&&right.conf>.5)&&Math.abs(left.y-right.y)>Math.max(22,canvas.height*.035);const now=performance.now();if(lifted){if(!lastBalance)balanceStart=now;data.balanceMax=Math.max(data.balanceMax,(now-balanceStart)/1000)}lastBalance=lifted;updateMetrics();}
+ if(stage===3){const l=angle(p[11],p[13],p[15]),r=angle(p[12],p[14],p[16]),a=Math.min(l,r);data.minAngle=Math.min(data.minAngle,a);if(data._squatState!=="DOWN"&&a<115)data._squatState="DOWN";else if(data._squatState==="DOWN"&&a>155){data.squat++;data._squatState="UP";updateHud();}}
+}
+function updateMetrics(){
+ $("m1").textContent=`${data.right}／${data.left} 次`;$("reaction").textContent=data.reactions.length?(data.reactions.reduce((a,b)=>a+b,0)/data.reactions.length).toFixed(2)+" 秒":"-- 秒";
+ $("m2").textContent=data.balanceMax.toFixed(1)+" 秒";$("m3").textContent=data.squat+" 次";$("confidence").textContent=data.checked?Math.round(data.good/data.checked*100)+"%":"--%";
+}
+function finishAll(){
+ stage=4;clearInterval(timer);$("hud").hidden=true;$("banner").hidden=true;$("skipBtn").disabled=true;$("exportBtn").disabled=false;
+ [1,2,3].forEach(i=>$("step"+i).className="step done");setStatus("三關活動紀錄完成");updateMetrics();
+ $("summary").innerHTML=`<b>本次活動觀察摘要</b><br>兒童代號：${escapeHtml($("childCode").value||"未填寫")}<br>雙手接星星：右手 ${data.right} 次、左手 ${data.left} 次。<br>單腳平衡最長觀察時間：${data.balanceMax.toFixed(1)} 秒。<br>深蹲辨識次數：${data.squat} 次。<br><br><b>提醒：</b>以上為遊戲中的動作紀錄，不可單獨用來判定發展遲緩或診斷；需搭配專業人員觀察及正式評估。`;
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function exportCSV(){
+ const rows=[["兒童代號","右手觸碰次數","左手觸碰次數","平均反應秒數","單腳平衡最長秒數","深蹲辨識次數","關節信心值達標率"]];
+ const avg=data.reactions.length?(data.reactions.reduce((a,b)=>a+b,0)/data.reactions.length).toFixed(2):"";
+ const conf=data.checked?Math.round(data.good/data.checked*100)+"%":"";
+ rows.push([$ ("childCode").value,data.right,data.left,avg,data.balanceMax.toFixed(1),data.squat,conf]);
+ const csv="\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+ const a=document.createElement("a"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.href=url;a.download="兒少動作觀察紀錄.csv";a.click();URL.revokeObjectURL(url);
+}
+$("cameraBtn").addEventListener("click",toggleCamera);$("startBtn").addEventListener("click",startGame);$("skipBtn").addEventListener("click",()=>{if(stage>=1&&stage<=3)finishStage()});
+$("labelBtn").addEventListener("click",()=>{showLabels=!showLabels;$("labelBtn").textContent=showLabels?"隱藏骨架文字":"顯示骨架文字"});
+$("exportBtn").addEventListener("click",exportCSV);
+init();
+</script>
+</body>
+</html>
